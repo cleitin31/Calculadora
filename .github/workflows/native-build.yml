@@ -1,0 +1,62 @@
+name: Build AirLift native lib
+
+# Isolated from the app build on purpose: this only cross-compiles the idevice
+# FFI (Rust) for iOS arm64 and uploads the static lib. It does NOT touch the
+# app archive, so a failure here cannot affect the iOS <=26 client build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      idevice_ref:
+        description: idevice git ref (tag / branch / commit SHA) to pin
+        required: false
+        default: master
+        type: string
+      features:
+        description: cargo features for idevice-ffi
+        required: false
+        default: full,rustcrypto
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          rustc --version || true
+          cargo --version || true
+          xcrun --sdk iphoneos --show-sdk-version || true
+
+      - name: Cross-compile idevice-ffi for aarch64-apple-ios
+        env:
+          IDEVICE_REF: ${{ inputs.idevice_ref }}
+          IDEVICE_FEATURES: ${{ inputs.features }}
+        run: ./native/build_native.sh
+
+      - name: Inspect output
+        if: always()
+        run: |
+          echo '--- native/lib ---'; ls -la native/lib 2>/dev/null || true
+          echo '--- native/include ---'; ls -la native/include 2>/dev/null || true
+          if [ -f native/lib/libidevice_ffi.a ]; then
+            lipo -info native/lib/libidevice_ffi.a || true
+            ls -la native/lib/libidevice_ffi.a
+          fi
+
+      - name: Upload native lib
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: airlift-native-lib
+          path: |
+            native/lib/*.a
+            native/include/*.h
+          if-no-files-found: warn
+          retention-days: 3

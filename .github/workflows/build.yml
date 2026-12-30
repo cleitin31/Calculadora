@@ -1,0 +1,18 @@
+name: Build Calculadora unsigned IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, principal]
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - run: ./build_unsigned.sh
+      - run: ./build_esign_ready_ipa.sh build/Calculadora-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Calculadora-unsigned-ipa
+          path: build/Calculadora-unsigned.ipa
